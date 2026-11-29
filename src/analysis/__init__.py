@@ -10,6 +10,7 @@ from src.analysis.geospatial import (
     raster_to_geogrid,
     simulate_temporal_spread,
 )
+from src.analysis.report_generator import generate_advisory_report
 
 __all__ = [
     "compute_ndvi",
@@ -18,4 +19,5 @@ __all__ = [
     "summarize_field_health",
     "raster_to_geogrid",
     "simulate_temporal_spread",
+    "generate_advisory_report",
 ]

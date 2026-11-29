@@ -18,6 +18,7 @@ import streamlit as st
 import torch.nn as nn
 
 from src.analysis.geospatial import raster_to_geogrid, simulate_temporal_spread
+from src.analysis.report_generator import generate_advisory_report
 from src.analysis.spectral_index import (
     compute_ndvi,
     compute_red_edge_stress,
@@ -562,6 +563,18 @@ def main() -> None:
                 data=csv_bytes,
                 file_name=f"terraspectra_grid_day_{selected_day}_{model_type}.csv",
                 mime="text/csv",
+                use_container_width=True,
+            )
+            report_md = generate_advisory_report(
+                summary=health_summary,
+                model_type=model_type,
+                raster_shape=current_prob_map.shape,
+            )
+            st.download_button(
+                label="📄 Download Advisory Report (.md)",
+                data=report_md.encode("utf-8"),
+                file_name=f"terraspectra_advisory_day_{selected_day}_{model_type}.md",
+                mime="text/markdown",
                 use_container_width=True,
             )
 
