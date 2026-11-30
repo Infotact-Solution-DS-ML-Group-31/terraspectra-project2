@@ -123,16 +123,34 @@ TerraSpectra/
 
 ---
 
-## Running the Test Suite
+## Quickstart
 
-Execute the complete test suite across all data loaders, dimensionality reducers, and deep learning architectures:
+Activate your virtual environment (`.\.venv\Scripts\activate` on Windows) and run any TerraSpectra component:
 
-```bash
-.\.venv\Scripts\python.exe -m unittest discover tests -v
-```
+1. **Run the Full Test Suite**:
+   ```powershell
+   .\.venv\Scripts\python.exe -m unittest discover tests -v
+   ```
 
-Or using pytest:
+2. **Launch the Streamlit + PyDeck 3D GIS Dashboard**:
+   ```powershell
+   python -m streamlit run app.py
+   ```
 
-```bash
-.\.venv\Scripts\python.exe -m pytest -v
-```
+3. **Start the FastAPI Microservice**:
+   ```powershell
+   .\.venv\Scripts\uvicorn.exe src.api.main:app --reload --port 8000
+   ```
+
+4. **Run the CLI Pipeline**:
+   ```powershell
+   python -m src.cli --height 64 --width 64 --model hybrid --output summary.json
+   ```
+
+5. **Train Demo Checkpoint & Generate Sample Cubes (Optional)**:
+   ```powershell
+   python scripts/train_demo_model.py --model hybrid --epochs 3
+   python scripts/generate_sample_cubes.py
+   ```
+
+For deeper architectural details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and [docs/VIVA_QA.md](docs/VIVA_QA.md).
