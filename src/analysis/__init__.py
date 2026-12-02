@@ -11,6 +11,11 @@ from src.analysis.geospatial import (
     simulate_temporal_spread,
 )
 from src.analysis.report_generator import generate_advisory_report
+from src.analysis.export_utils import (
+    extract_top_hotspots,
+    forecast_to_json,
+    hotspots_to_csv,
+)
 
 __all__ = [
     "compute_ndvi",
@@ -20,4 +25,7 @@ __all__ = [
     "raster_to_geogrid",
     "simulate_temporal_spread",
     "generate_advisory_report",
+    "extract_top_hotspots",
+    "hotspots_to_csv",
+    "forecast_to_json",
 ]
