@@ -17,6 +17,11 @@ import pydeck as pdk
 import streamlit as st
 import torch.nn as nn
 
+from src.analysis import (
+    extract_top_hotspots,
+    forecast_to_json,
+    hotspots_to_csv,
+)
 from src.analysis.geospatial import raster_to_geogrid, simulate_temporal_spread
 from src.analysis.report_generator import generate_advisory_report
 from src.analysis.spectral_index import (
@@ -535,6 +540,26 @@ def main() -> None:
             st.line_chart(df_spectra)
 
         # ==========================
+        # Top Drone Spot-Spraying Hotspots
+        # ==========================
+        hotspots = extract_top_hotspots(
+            geogrid_records,
+            min_probability=threshold,
+            top_k=15,
+        )
+        st.markdown("---")
+        st.subheader("🎯 Top Drone Spot-Spraying Hotspots")
+        st.caption(
+            f"Top {len(hotspots)} canopy coordinates exceeding the {threshold:.2f} blight probability threshold."
+        )
+        hotspot_cols = ["row", "col", "lat", "lon", "probability", "ndvi", "stress", "risk_label"]
+        if hotspots:
+            df_hotspots = pd.DataFrame(hotspots)[hotspot_cols]
+            st.dataframe(df_hotspots, use_container_width=True)
+        else:
+            st.info("No canopy pixels exceed the selected disease probability threshold.")
+
+        # ==========================
         # Biophysical Indices & Export
         # ==========================
         st.markdown("---")
@@ -575,6 +600,22 @@ def main() -> None:
                 data=report_md.encode("utf-8"),
                 file_name=f"terraspectra_advisory_day_{selected_day}_{model_type}.md",
                 mime="text/markdown",
+                use_container_width=True,
+            )
+            hotspots_csv = hotspots_to_csv(hotspots)
+            st.download_button(
+                label="📍 Download Hotspots (.csv)",
+                data=hotspots_csv.encode("utf-8"),
+                file_name=f"terraspectra_hotspots_day_{selected_day}_{model_type}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+            forecast_json = forecast_to_json(health_summary, hotspots, model_type)
+            st.download_button(
+                label="📦 Download Full Forecast (.json)",
+                data=forecast_json.encode("utf-8"),
+                file_name=f"terraspectra_forecast_day_{selected_day}_{model_type}.json",
+                mime="application/json",
                 use_container_width=True,
             )
 
