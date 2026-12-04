@@ -1,7 +1,13 @@
 """FastAPI application, endpoints, schemas, and tiled inference pipeline."""
 
 from src.api.main import app
-from src.api.schemas import ForecastRequest, ForecastResponse, HealthResponse
+from src.api.schemas import (
+    ForecastRequest,
+    ForecastResponse,
+    HealthResponse,
+    HotspotRequest,
+    HotspotResponse,
+)
 from src.api.tiling import TilingConfig, predict_full_raster
 
 __all__ = [
@@ -9,6 +15,8 @@ __all__ = [
     "ForecastRequest",
     "ForecastResponse",
     "HealthResponse",
+    "HotspotRequest",
+    "HotspotResponse",
     "TilingConfig",
     "predict_full_raster",
 ]

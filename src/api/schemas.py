@@ -71,3 +71,30 @@ class ForecastResponse(BaseModel):
     probability_map: List[List[float]]
     ndvi_map: List[List[float]]
     red_edge_stress_map: List[List[float]]
+
+
+class HotspotRequest(BaseModel):
+    """Top drone spot-spraying hotspot extraction request schema."""
+
+    height: int = Field(default=64, ge=16, le=256, description="Spatial height in pixels.")
+    width: int = Field(default=64, ge=16, le=256, description="Spatial width in pixels.")
+    pca_components: int = Field(default=15, ge=3, le=64, description="Target PCA spectral components.")
+    model_type: Literal["hybrid", "cnn3d"] = Field(
+        default="hybrid", description="Neural architecture for disease segmentation."
+    )
+    min_probability: float = Field(
+        default=0.5, ge=0.0, le=1.0, description="Minimum blight probability threshold for hotspots."
+    )
+    top_k: int = Field(
+        default=15, ge=1, le=100, description="Maximum number of top hotspots to return."
+    )
+    seed: Optional[int] = Field(default=42, description="Random seed for reproducible sensor simulation.")
+
+
+class HotspotResponse(BaseModel):
+    """Top drone spot-spraying hotspot extraction response schema."""
+
+    model_type: str
+    severity_level: str
+    hotspot_count: int
+    hotspots: List[Dict[str, Any]]

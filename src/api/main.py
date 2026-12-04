@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Tuple, Union
 from fastapi import FastAPI, HTTPException, Query
 import torch.nn as nn
 
+from src.analysis.export_utils import extract_top_hotspots
+from src.analysis.geospatial import raster_to_geogrid
 from src.analysis.spectral_index import (
     compute_ndvi,
     compute_red_edge_stress,
@@ -22,6 +24,8 @@ from src.api.schemas import (
     ForecastRequest,
     ForecastResponse,
     HealthResponse,
+    HotspotRequest,
+    HotspotResponse,
 )
 from src.api.tiling import TilingConfig, predict_full_raster
 from src.data.cube_loader import generate_synthetic_hyperspectral_cube
@@ -144,43 +148,60 @@ def list_models() -> Dict[str, Any]:
     }
 
 
+def _run_api_inference_pipeline(
+    height: int,
+    width: int,
+    bands: int,
+    pca_components: int,
+    model_type: str,
+    threshold: float,
+    pixel_area_sq_m: float,
+    seed: int,
+) -> Tuple[Any, Any, Any, Dict[str, Any]]:
+    """Run synthetic cube generation, biophysical indices, PCA, tiling inference, and field summary."""
+    cube, _ = generate_synthetic_hyperspectral_cube(
+        height=height,
+        width=width,
+        num_bands=bands,
+        seed=seed,
+    )
+    ndvi_map = compute_ndvi(cube)
+    stress_map = compute_red_edge_stress(cube)
+
+    reducer = SpectralPCAReducer(n_components=pca_components, random_state=seed)
+    reduced_raster = reducer.fit_transform(cube)
+
+    model, _ = get_model_for_inference(
+        model_type=model_type,
+        pca_components=pca_components,
+        checkpoint_dir=_CHECKPOINT_DIR,
+    )
+    tiling_cfg = TilingConfig(patch_size=16, stride=8, batch_size=8, device="cpu")
+    prob_map = predict_full_raster(model, reduced_raster, config=tiling_cfg)
+
+    health_summary = summarize_field_health(
+        prob_map=prob_map,
+        ndvi_map=ndvi_map,
+        threshold=threshold,
+        pixel_area_sq_m=pixel_area_sq_m,
+    )
+    return prob_map, ndvi_map, stress_map, health_summary
+
+
 @app.post("/api/v1/forecast", response_model=ForecastResponse)
 def generate_forecast(request: ForecastRequest) -> ForecastResponse:
     """Run full-field hyperspectral crop disease forecasting and biophysical analysis."""
     try:
         seed = request.seed if request.seed is not None else 42
-
-        # 1. Simulate continuous imaging spectrometer datacube (400-2500nm)
-        cube, _ = generate_synthetic_hyperspectral_cube(
+        prob_map, ndvi_map, stress_map, health_summary = _run_api_inference_pipeline(
             height=request.height,
             width=request.width,
-            num_bands=request.bands,
-            seed=seed,
-        )
-
-        # 2. Compute biophysical indices
-        ndvi_map = compute_ndvi(cube)
-        stress_map = compute_red_edge_stress(cube)
-
-        # 3. Spectral dimensionality reduction
-        reducer = SpectralPCAReducer(n_components=request.pca_components, random_state=seed)
-        reduced_raster = reducer.fit_transform(cube)
-
-        # 4. Neural inference via overlapping spatial tiling
-        model, _ = get_model_for_inference(
-            model_type=request.model_type,
+            bands=request.bands,
             pca_components=request.pca_components,
-            checkpoint_dir=_CHECKPOINT_DIR,
-        )
-        tiling_cfg = TilingConfig(patch_size=16, stride=8, batch_size=8, device="cpu")
-        prob_map = predict_full_raster(model, reduced_raster, config=tiling_cfg)
-
-        # 5. Geospatial field health summarization
-        health_summary = summarize_field_health(
-            prob_map=prob_map,
-            ndvi_map=ndvi_map,
+            model_type=request.model_type,
             threshold=request.disease_threshold,
             pixel_area_sq_m=request.pixel_area_sq_m,
+            seed=seed,
         )
 
         return ForecastResponse(
@@ -196,6 +217,45 @@ def generate_forecast(request: ForecastRequest) -> ForecastResponse:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Inference error: {str(e)}")
+
+
+@app.post("/api/v1/hotspots", response_model=HotspotResponse)
+def extract_hotspots_endpoint(request: HotspotRequest) -> HotspotResponse:
+    """Extract ranked geospatial drone spot-spraying hotspots for high-risk zones."""
+    try:
+        seed = request.seed if request.seed is not None else 42
+        prob_map, ndvi_map, stress_map, health_summary = _run_api_inference_pipeline(
+            height=request.height,
+            width=request.width,
+            bands=224,
+            pca_components=request.pca_components,
+            model_type=request.model_type,
+            threshold=request.min_probability,
+            pixel_area_sq_m=1.0,
+            seed=seed,
+        )
+        geogrid = raster_to_geogrid(
+            prob_map=prob_map,
+            ndvi_map=ndvi_map,
+            stress_map=stress_map,
+            threshold=request.min_probability,
+        )
+        hotspots = extract_top_hotspots(
+            geogrid,
+            min_probability=request.min_probability,
+            top_k=request.top_k,
+        )
+        return HotspotResponse(
+            model_type=request.model_type,
+            severity_level=str(health_summary["severity_level"]),
+            hotspot_count=len(hotspots),
+            hotspots=hotspots,
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Hotspot extraction error: {str(e)}")
 
 
 @app.get("/api/v1/benchmark", response_model=BenchmarkResponse)
