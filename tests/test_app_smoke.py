@@ -83,6 +83,27 @@ class TestAppSmoke(unittest.TestCase):
         self.assertEqual(results["prob_map"].shape, (32, 32))
         self.assertEqual(len(results["geogrid_records"]), 1024)
 
+    def test_run_dashboard_pipeline_origin_coordinates(self) -> None:
+        """Verifies geo-grid coordinates center near the specified farm origin."""
+        origin_lat, origin_lon = 18.14425, 74.53068
+        results = run_dashboard_pipeline(
+            "hybrid",
+            32,
+            0.5,
+            42,
+            origin_lat=origin_lat,
+            origin_lon=origin_lon,
+        )
+        geogrid = results["geogrid_records"]
+        self.assertEqual(len(geogrid), 1024)
+
+        mean_lat = float(np.mean([r["lat"] for r in geogrid]))
+        mean_lon = float(np.mean([r["lon"] for r in geogrid]))
+        self.assertAlmostEqual(mean_lat, origin_lat, delta=0.01)
+        self.assertAlmostEqual(mean_lon, origin_lon, delta=0.01)
+        self.assertAlmostEqual(geogrid[0]["lat"], origin_lat, places=5)
+        self.assertAlmostEqual(geogrid[0]["lon"], origin_lon, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

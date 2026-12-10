@@ -44,6 +44,12 @@ from src.models.hybrid import HybridSpectralSpatialViT
 # Global model cache to avoid re-instantiation overhead
 _MODEL_CACHE: Dict[str, nn.Module] = {}
 
+_FARM_LOCATION_PRESETS: Dict[str, tuple[float, float]] = {
+    "KVK Baramati Experimental Farm": (18.14425, 74.53068),
+    "Jalgaon Kade Pathar Farmland": (18.22820, 74.45610),
+    "MPKV Rahuri Research Fields": (19.38000, 74.65000),
+}
+
 
 def get_cached_model(model_type: str) -> nn.Module:
     """Retrieve or instantiate requested neural model in evaluation mode."""
@@ -73,6 +79,8 @@ def _run_pipeline_on_cube(
     model_type: str = "hybrid",
     threshold: float = 0.5,
     seed: int = 42,
+    origin_lat: float = 18.14425,
+    origin_lon: float = 74.53068,
 ) -> Dict[str, Any]:
     """Run biophysical index extraction, PCA, inference, and geospatial analysis on a cube."""
     # Biophysical spectral indices
@@ -109,6 +117,8 @@ def _run_pipeline_on_cube(
         prob_map=prob_map,
         ndvi_map=ndvi_map,
         stress_map=stress_map,
+        origin_lat=origin_lat,
+        origin_lon=origin_lon,
         threshold=threshold,
     )
 
@@ -128,6 +138,8 @@ def run_dashboard_pipeline(
     size: int = 32,
     threshold: float = 0.5,
     seed: int = 42,
+    origin_lat: float = 18.14425,
+    origin_lon: float = 74.53068,
 ) -> Dict[str, Any]:
     """Execute end-to-end hyperspectral data generation, inference, and analysis.
 
@@ -139,6 +151,8 @@ def run_dashboard_pipeline(
         size: Spatial raster extent (height and width in pixels).
         threshold: Blight classification probability threshold in [0.0, 1.0].
         seed: Random seed for synthetic cube generation.
+        origin_lat: Reference farm latitude in decimal degrees.
+        origin_lon: Reference farm longitude in decimal degrees.
 
     Returns:
         Dictionary containing:
@@ -161,6 +175,8 @@ def run_dashboard_pipeline(
         model_type=model_type,
         threshold=threshold,
         seed=seed,
+        origin_lat=origin_lat,
+        origin_lon=origin_lon,
     )
 
 
@@ -288,6 +304,36 @@ def main() -> None:
             help="Reproducibility seed for synthetic hyperspectral imaging spectrometer acquisition.",
         )
 
+        location_choice = st.selectbox(
+            "📍 Farm Location",
+            options=list(_FARM_LOCATION_PRESETS.keys()) + ["Custom Coordinates"],
+            index=0,
+            help="Select an agricultural region preset or enter custom GPS coordinates.",
+        )
+        if location_choice == "Custom Coordinates":
+            origin_lat = float(
+                st.number_input(
+                    "Latitude (°N)",
+                    min_value=-90.0,
+                    max_value=90.0,
+                    value=18.14425,
+                    step=0.0001,
+                    format="%.5f",
+                )
+            )
+            origin_lon = float(
+                st.number_input(
+                    "Longitude (°E)",
+                    min_value=-180.0,
+                    max_value=180.0,
+                    value=74.53068,
+                    step=0.0001,
+                    format="%.5f",
+                )
+            )
+        else:
+            origin_lat, origin_lon = _FARM_LOCATION_PRESETS[location_choice]
+
         st.markdown("---")
         st.subheader("🔌 Backend Configuration")
 
@@ -330,6 +376,8 @@ def main() -> None:
                 model_type=model_type,
                 threshold=threshold,
                 seed=int(seed),
+                origin_lat=origin_lat,
+                origin_lon=origin_lon,
             )
     else:
         with st.spinner("Processing Hyperspectral Datacube & Running 3D-ViT Inference..."):
@@ -357,6 +405,8 @@ def main() -> None:
                     size=size,
                     threshold=threshold,
                     seed=int(seed),
+                    origin_lat=origin_lat,
+                    origin_lon=origin_lon,
                 )
             else:
                 # Build a results dict compatible with the rest of the dashboard from
@@ -387,6 +437,8 @@ def main() -> None:
                     prob_map=prob_map_api,
                     ndvi_map=ndvi_map_api,
                     stress_map=stress_map_api,
+                    origin_lat=origin_lat,
+                    origin_lon=origin_lon,
                     threshold=threshold,
                 )
                 results = {
@@ -421,6 +473,8 @@ def main() -> None:
             prob_map=current_prob_map,
             ndvi_map=ndvi_map,
             stress_map=stress_map,
+            origin_lat=origin_lat,
+            origin_lon=origin_lon,
             threshold=threshold,
         )
         df_grid = pd.DataFrame(geogrid_records)
@@ -482,12 +536,12 @@ def main() -> None:
             extruded=True,
         )
 
-        origin_lat = df_grid["lat"].mean()
-        origin_lon = df_grid["lon"].mean()
+        view_lat = float(df_grid["lat"].mean()) if not df_grid.empty else origin_lat
+        view_lon = float(df_grid["lon"].mean()) if not df_grid.empty else origin_lon
 
         view_state = pdk.ViewState(
-            latitude=origin_lat,
-            longitude=origin_lon,
+            latitude=view_lat,
+            longitude=view_lon,
             zoom=16.5,
             pitch=48,
             bearing=18,
