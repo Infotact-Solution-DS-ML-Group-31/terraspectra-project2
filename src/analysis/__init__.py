@@ -16,6 +16,7 @@ from src.analysis.export_utils import (
     forecast_to_json,
     hotspots_to_csv,
 )
+from src.analysis.timeline_report import summarize_temporal_progression
 
 __all__ = [
     "compute_ndvi",
@@ -28,4 +29,5 @@ __all__ = [
     "extract_top_hotspots",
     "hotspots_to_csv",
     "forecast_to_json",
+    "summarize_temporal_progression",
 ]
