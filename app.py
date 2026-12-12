@@ -21,6 +21,7 @@ from src.analysis import (
     extract_top_hotspots,
     forecast_to_json,
     hotspots_to_csv,
+    summarize_temporal_progression,
 )
 from src.analysis.geospatial import raster_to_geogrid, simulate_temporal_spread
 from src.analysis.report_generator import generate_advisory_report
@@ -569,6 +570,33 @@ def main() -> None:
         )
 
         st.pydeck_chart(deck, use_container_width=True)
+
+        # ==========================
+        # 14-Day Outbreak Progression
+        # ==========================
+        st.markdown("---")
+        st.subheader("📈 14-Day Outbreak Progression")
+        st.caption(
+            "Projected canopy infection expansion across Days 0, 3, 7, and 14 at the active probability threshold."
+        )
+        progression = summarize_temporal_progression(
+            results["temporal_frames"],
+            threshold=threshold,
+        )
+        progression_cols = [
+            "day",
+            "infected_percentage",
+            "infected_area_hectares",
+            "mean_disease_probability",
+            "severity_level",
+        ]
+        df_progression = pd.DataFrame(progression)[progression_cols]
+        prog_col1, prog_col2 = st.columns([3, 2])
+        with prog_col1:
+            st.dataframe(df_progression, use_container_width=True)
+        with prog_col2:
+            df_prog_chart = df_progression.set_index("day")[["infected_percentage"]]
+            st.line_chart(df_prog_chart, height=220)
 
         # ==========================
         # Spectral Reflectance Signature (400-2500 nm)
