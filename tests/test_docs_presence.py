@@ -14,15 +14,12 @@ class TestDocsPresence(unittest.TestCase):
         cls.root_dir = Path(__file__).resolve().parent.parent
 
     def test_all_core_docs_exist_and_are_non_empty(self) -> None:
-        """All 7 core Markdown documents exist and contain non-whitespace text."""
+        """All 4 core Markdown documents exist and contain non-whitespace text."""
         required_docs = (
             "README.md",
             "RELEASE_NOTES.md",
             "docs/ARCHITECTURE.md",
             "docs/PROJECT_REPORT.md",
-            "docs/VIVA_QA.md",
-            "docs/MID_REVIEW_BRIEF.md",
-            "docs/FINAL_CHECKLIST.md",
         )
         for rel_path in required_docs:
             doc_path = self.root_dir / rel_path

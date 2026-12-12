@@ -153,7 +153,7 @@ Activate your virtual environment (`.\.venv\Scripts\activate` on Windows) and ru
    python scripts/generate_sample_cubes.py
    ```
 
-For deeper architectural details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and [docs/VIVA_QA.md](docs/VIVA_QA.md).
+For deeper architectural details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md).
 
 ---
 
