@@ -8,6 +8,7 @@ epidemic spread modeling.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -15,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import torch
 import torch.nn as nn
 
 from src.analysis import (
@@ -31,6 +33,7 @@ from src.analysis.spectral_index import (
     compute_spectral_signatures,
     summarize_field_health,
 )
+from src.api.main import get_model_for_inference
 from src.api.tiling import TilingConfig, predict_full_raster
 from src.data.cube_loader import (
     HyperspectralCube,
@@ -38,6 +41,7 @@ from src.data.cube_loader import (
     load_cube_from_bytes,
 )
 from src.data.pca_reducer import SpectralPCAReducer
+from src.models import evaluate_segmentation
 from src.models.benchmark import compare_architectures
 from src.models.cnn3d import SpectralSpatial3DCNN
 from src.models.hybrid import HybridSpectralSpatialViT
@@ -75,6 +79,19 @@ def get_cached_model(model_type: str) -> nn.Module:
     return _MODEL_CACHE[model_type]
 
 
+def _compute_live_segmentation_metrics(
+    prob_map: np.ndarray,
+    disease_mask: Optional[np.ndarray],
+    threshold: float,
+) -> Optional[Dict[str, float]]:
+    """Compute IoU, Dice, Precision, Recall, and Pixel Accuracy vs. ground truth."""
+    if disease_mask is None:
+        return None
+    pred_binary = (torch.from_numpy(prob_map) >= threshold).long().unsqueeze(0)
+    target_binary = torch.from_numpy(np.asarray(disease_mask)).long().unsqueeze(0)
+    return evaluate_segmentation(pred_binary, target_binary)
+
+
 def _run_pipeline_on_cube(
     cube: HyperspectralCube,
     model_type: str = "hybrid",
@@ -82,6 +99,7 @@ def _run_pipeline_on_cube(
     seed: int = 42,
     origin_lat: float = 18.14425,
     origin_lon: float = 74.53068,
+    disease_mask: Optional[np.ndarray] = None,
 ) -> Dict[str, Any]:
     """Run biophysical index extraction, PCA, inference, and geospatial analysis on a cube."""
     # Biophysical spectral indices
@@ -93,10 +111,20 @@ def _run_pipeline_on_cube(
     reducer = SpectralPCAReducer(n_components=n_components, random_state=seed)
     reduced_raster = reducer.fit_transform(cube)
 
-    # Neural inference via overlapping spatial tiling
-    model = get_cached_model(model_type)
+    # Neural inference via overlapping spatial tiling (prefer trained checkpoint if present)
+    model, weights_loaded = get_model_for_inference(
+        model_type=model_type,
+        pca_components=n_components,
+    )
     tiling_cfg = TilingConfig(patch_size=16, stride=8, batch_size=8, device="cpu")
     prob_map = predict_full_raster(model, reduced_raster, config=tiling_cfg)
+
+    gt_mask = disease_mask if disease_mask is not None else getattr(cube, "disease_mask", None)
+    segmentation_metrics = _compute_live_segmentation_metrics(
+        prob_map=prob_map,
+        disease_mask=gt_mask,
+        threshold=threshold,
+    )
 
     # Temporal epidemic spread simulation across forecast horizons
     temporal_frames = simulate_temporal_spread(
@@ -131,6 +159,8 @@ def _run_pipeline_on_cube(
         "temporal_frames": temporal_frames,
         "health_summary": health_summary,
         "geogrid_records": geogrid_records,
+        "weights_loaded": weights_loaded,
+        "segmentation_metrics": segmentation_metrics,
     }
 
 
@@ -163,8 +193,10 @@ def run_dashboard_pipeline(
             - 'temporal_frames': Dict mapping day (int) to 2D probability array
             - 'health_summary': Diagnostic dictionary from summarize_field_health
             - 'geogrid_records': List of georeferenced pixel records for PyDeck
+            - 'weights_loaded': Boolean indicating whether trained weights were loaded
+            - 'segmentation_metrics': Dict with IoU/Dice/Accuracy or None
     """
-    cube, _ = generate_synthetic_hyperspectral_cube(
+    cube, disease_mask = generate_synthetic_hyperspectral_cube(
         height=size,
         width=size,
         num_bands=224,
@@ -178,6 +210,7 @@ def run_dashboard_pipeline(
         seed=seed,
         origin_lat=origin_lat,
         origin_lon=origin_lon,
+        disease_mask=disease_mask,
     )
 
 
@@ -272,6 +305,7 @@ def main() -> None:
             index=0,
             help="Hybrid Spectral-Spatial ViT combines 3D-CNN with multi-head attention.",
         )
+        model_status_slot = st.empty()
 
         size = st.select_slider(
             "Spatial Resolution (px)",
@@ -449,8 +483,15 @@ def main() -> None:
                     "temporal_frames": temporal_frames,
                     "health_summary": health_summary_api,
                     "geogrid_records": geogrid_records_api,
+                    "weights_loaded": (Path("checkpoints") / f"{model_type}_demo.pt").is_file(),
+                    "segmentation_metrics": None,
                 }
                 st.success("✅ Results fetched from FastAPI backend.")
+
+    if results.get("weights_loaded"):
+        model_status_slot.success(f"Loaded trained {model_type} checkpoint")
+    else:
+        model_status_slot.info("Using baseline weights (run scripts/train_demo_model.py to train)")
 
     # ==========================
     # Main View Tabs
@@ -512,6 +553,14 @@ def main() -> None:
             value=f"{health_summary['mean_disease_probability']:.2%}",
             help="Canopy-wide average fungal blight risk score.",
         )
+
+        seg_metrics = results.get("segmentation_metrics")
+        if seg_metrics is not None:
+            st.markdown("##### 🎯 Live Model Accuracy (vs. Ground Truth)")
+            acc_col1, acc_col2, acc_col3 = st.columns(3)
+            acc_col1.metric("IoU", f"{seg_metrics['iou']:.2%}")
+            acc_col2.metric("Dice (F1)", f"{seg_metrics['dice']:.2%}")
+            acc_col3.metric("Pixel Accuracy", f"{seg_metrics['pixel_accuracy']:.2%}")
 
         st.markdown("---")
 

@@ -29,6 +29,16 @@ class TestAppSmoke(unittest.TestCase):
         self.assertIn("temporal_frames", results)
         self.assertIn("health_summary", results)
         self.assertIn("geogrid_records", results)
+        self.assertIn("weights_loaded", results)
+        self.assertIsInstance(results["weights_loaded"], bool)
+        self.assertIn("segmentation_metrics", results)
+
+        seg_metrics = results["segmentation_metrics"]
+        self.assertIsNotNone(seg_metrics)
+        for metric_key in ("iou", "dice", "pixel_accuracy"):
+            self.assertIn(metric_key, seg_metrics)
+            self.assertGreaterEqual(seg_metrics[metric_key], 0.0)
+            self.assertLessEqual(seg_metrics[metric_key], 1.0)
 
         # 2. Raster map dimensions
         prob_map = results["prob_map"]
